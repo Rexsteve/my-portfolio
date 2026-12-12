@@ -60,7 +60,7 @@
     if (!dot || !ring) return;
 
     var finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
-    var interactive = "a, button, [data-cursor]";
+    var interactive = "a, button, summary, [data-cursor]";
     var mx = 0, my = 0, rx = 0, ry = 0, frame = 0, seen = false;
 
     function place(el, x, y) {
@@ -175,12 +175,16 @@
   })();
 
   /* ── Certifications ─────────────────────────────────────────────────────
-     Add entries below and the Certifications block appears in Skills.
-     While the list is empty, nothing is shown on the page.
-     Example entry:
-       { name: "Certificate name", issuer: "Issuing organisation", url: "https://…" }
-     Leave out `url` if there is no public certificate link. */
-  var CERTIFICATIONS = [];
+     EDIT HERE. Each entry is one certification: its name and a link.
+     The three entries below are SAMPLES for design purposes only. They show a
+     small "Sample" tag on the page. To use a real certification, replace
+     `name` and `url` and delete `sample: true`. An empty list hides the block.
+       { name: "Certificate name", url: "https://…" }                     */
+  var CERTIFICATIONS = [
+    { name: "Python Programming Certificate",  url: "#", sample: true },  // SAMPLE
+    { name: "Web Development Certificate",     url: "#", sample: true },  // SAMPLE
+    { name: "Git and GitHub Certificate",      url: "#", sample: true }   // SAMPLE
+  ];
 
   (function initCertifications() {
     var wrap = document.getElementById("certs");
@@ -189,24 +193,130 @@
 
     CERTIFICATIONS.forEach(function (c) {
       var li = document.createElement("li");
-      var info = document.createElement("span");
       var name = document.createElement("span");
-      var issuer = document.createElement("span");
-      name.className = "cert-name"; name.textContent = c.name;
-      issuer.className = "cert-issuer"; issuer.textContent = c.issuer ? " · " + c.issuer : "";
-      info.appendChild(name); info.appendChild(issuer);
-      li.appendChild(info);
+      name.textContent = c.name;
+      li.appendChild(name);
+
+      var row = document.createElement("span");
+      row.className = "cert-row";
+
       if (c.url) {
         var a = document.createElement("a");
         a.className = "text-link";
-        a.href = c.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+        a.href = c.url;
         a.textContent = "View Certificate";
-        a.setAttribute("aria-label", "View certificate: " + c.name + " (opens in new tab)");
-        li.appendChild(a);
+        a.setAttribute("aria-label", "View certificate: " + c.name);
+        if (c.url === "#") {
+          // Placeholder link: do nothing instead of jumping to the top of the page
+          a.addEventListener("click", function (e) { e.preventDefault(); });
+        } else {
+          a.target = "_blank";
+          a.rel = "noopener noreferrer";
+          a.setAttribute("aria-label", "View certificate: " + c.name + " (opens in new tab)");
+        }
+        row.appendChild(a);
       }
+      if (c.sample) {
+        var tag = document.createElement("span");
+        tag.className = "cert-sample";
+        tag.textContent = "Sample";
+        row.appendChild(tag);
+      }
+      li.appendChild(row);
       list.appendChild(li);
     });
     wrap.hidden = false;
+  })();
+
+  /* ── Project carousel ───────────────────────────────────────────────────
+     Native scroll-snap does the sliding and touch swiping. This adds the
+     buttons, the 01 / 04 counter, keyboard support and keeps the height in
+     step with the active slide (so opening "Project details" never leaves
+     blank space). Slides that are off screen are made inert so keyboard focus
+     cannot land on them. Nothing rotates automatically. */
+  (function initCarousel() {
+    var carousel = document.getElementById("carousel");
+    var track = document.getElementById("projectTrack");
+    if (!carousel || !track) return;
+
+    var slides = Array.prototype.slice.call(track.querySelectorAll(".slide"));
+    if (!slides.length) return;
+
+    var prev = document.getElementById("carouselPrev");
+    var next = document.getElementById("carouselNext");
+    var current = document.getElementById("carouselCurrent");
+    var total = document.getElementById("carouselTotal");
+    var index = 0, lockUntil = 0, raf = 0;
+
+    function pad(n) { return (n < 10 ? "0" : "") + n; }
+    function behavior() { return reduceMotion.matches ? "auto" : "smooth"; }
+
+    total.textContent = pad(slides.length);
+    slides.forEach(function (slide, i) { slide.setAttribute("aria-label", (i + 1) + " of " + slides.length); });
+
+    function setHeight() { track.style.height = slides[index].offsetHeight + "px"; }
+
+    function update(i) {
+      index = i;
+      current.textContent = pad(i + 1);
+      slides.forEach(function (slide, n) {
+        var active = n === i;
+        if ("inert" in slide) slide.inert = !active;
+        if (active) slide.removeAttribute("aria-hidden"); else slide.setAttribute("aria-hidden", "true");
+      });
+      prev.setAttribute("aria-disabled", String(i === 0));
+      next.setAttribute("aria-disabled", String(i === slides.length - 1));
+      setHeight();
+    }
+
+    function goTo(i, instant) {
+      i = Math.max(0, Math.min(slides.length - 1, i));
+      lockUntil = performance.now() + (instant || reduceMotion.matches ? 0 : 700);
+      track.scrollTo({ left: i * track.clientWidth, behavior: instant ? "auto" : behavior() });
+      update(i);
+    }
+
+    // Swipes and trackpad scrolling: derive the active slide from scroll position
+    track.addEventListener("scroll", function () {
+      if (raf || performance.now() < lockUntil) return;
+      raf = requestAnimationFrame(function () {
+        raf = 0;
+        var i = Math.round(track.scrollLeft / track.clientWidth);
+        if (i !== index && i >= 0 && i < slides.length) update(i);
+      });
+    }, { passive: true });
+
+    prev.addEventListener("click", function () { goTo(index - 1); });
+    next.addEventListener("click", function () { goTo(index + 1); });
+
+    carousel.addEventListener("keydown", function (e) {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      var target = null;
+      if (e.key === "ArrowLeft") target = index - 1;
+      else if (e.key === "ArrowRight") target = index + 1;
+      else if (e.key === "Home") target = 0;
+      else if (e.key === "End") target = slides.length - 1;
+      if (target === null) return;
+      e.preventDefault();
+      goTo(target);
+    });
+
+    // Keep height and position correct when details open or the window resizes
+    if ("ResizeObserver" in window) {
+      var ro = new ResizeObserver(setHeight);
+      slides.forEach(function (slide) { ro.observe(slide); });
+    }
+    window.addEventListener("resize", function () { goTo(index, true); });
+
+    // Links elsewhere on the page that point at a specific project
+    document.querySelectorAll("[data-goto-project]").forEach(function (link) {
+      link.addEventListener("click", function () {
+        var target = document.getElementById(link.getAttribute("data-goto-project"));
+        slides.forEach(function (slide, i) { if (target && slide.contains(target)) goTo(i, true); });
+      });
+    });
+
+    update(0);
   })();
 
   /* ── Image fallbacks ────────────────────────────────────────────────────
