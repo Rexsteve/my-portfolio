@@ -9,7 +9,9 @@
 
   /* ── Loader ─────────────────────────────────────────────────────────────
      Progress follows a short minimum duration and never reaches 100% before
-     the page has actually loaded. A timeout guarantees it cannot get stuck. */
+     the page has actually loaded. A timeout guarantees it cannot get stuck, and
+     repeat views in the same session skip most of the wait. A CSS and inline
+     failsafe in index.html covers the case where this file fails to load. */
   (function initLoader() {
     var loader = document.getElementById("loader");
     var bar = document.getElementById("loaderBar");
@@ -21,8 +23,10 @@
     }
     if (!loader || !bar || !count) { finish(); return; }
 
-    var minDuration = reduceMotion.matches ? 500 : 1300;
-    var maxWait = 5000;
+    var seen = false;
+    try { seen = sessionStorage.getItem("loaderSeen") === "1"; sessionStorage.setItem("loaderSeen", "1"); } catch (e) {}
+    var minDuration = reduceMotion.matches ? 400 : (seen ? 350 : 1000);
+    var maxWait = 4000;
     var start = performance.now();
     var loaded = document.readyState === "complete";
     if (!loaded) window.addEventListener("load", function () { loaded = true; });
@@ -30,8 +34,8 @@
     function leave() {
       loader.classList.add("is-leaving");
       // Hero entrance starts as the loader fades out
-      window.setTimeout(function () { root.classList.remove("is-loading"); }, reduceMotion.matches ? 0 : 650);
-      window.setTimeout(function () { loader.hidden = true; }, reduceMotion.matches ? 350 : 1250);
+      window.setTimeout(function () { root.classList.remove("is-loading"); }, reduceMotion.matches ? 0 : 550);
+      window.setTimeout(function () { loader.hidden = true; }, reduceMotion.matches ? 350 : 1050);
     }
 
     function tick(now) {
@@ -168,6 +172,41 @@
       }, { rootMargin: "-45% 0px -50% 0px" });
       sections.forEach(function (s) { io.observe(s); });
     }
+  })();
+
+  /* ── Certifications ─────────────────────────────────────────────────────
+     Add entries below and the Certifications block appears in Skills.
+     While the list is empty, nothing is shown on the page.
+     Example entry:
+       { name: "Certificate name", issuer: "Issuing organisation", url: "https://…" }
+     Leave out `url` if there is no public certificate link. */
+  var CERTIFICATIONS = [];
+
+  (function initCertifications() {
+    var wrap = document.getElementById("certs");
+    var list = document.getElementById("certList");
+    if (!wrap || !list || !CERTIFICATIONS.length) return;
+
+    CERTIFICATIONS.forEach(function (c) {
+      var li = document.createElement("li");
+      var info = document.createElement("span");
+      var name = document.createElement("span");
+      var issuer = document.createElement("span");
+      name.className = "cert-name"; name.textContent = c.name;
+      issuer.className = "cert-issuer"; issuer.textContent = c.issuer ? " · " + c.issuer : "";
+      info.appendChild(name); info.appendChild(issuer);
+      li.appendChild(info);
+      if (c.url) {
+        var a = document.createElement("a");
+        a.className = "text-link";
+        a.href = c.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+        a.textContent = "View Certificate";
+        a.setAttribute("aria-label", "View certificate: " + c.name + " (opens in new tab)");
+        li.appendChild(a);
+      }
+      list.appendChild(li);
+    });
+    wrap.hidden = false;
   })();
 
   /* ── Image fallbacks ────────────────────────────────────────────────────
